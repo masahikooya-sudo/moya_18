@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ユーザーマスタCSV変換</title>
+<meta name="claude:search" content="旧システムからダウンロードしたExcelを読み込み、ユーザーマスタ流し込み用のCSVに変換するツール。列の対応付け、会社グループコード・会社コードの入力、固定値の設定、プレビューとチェックを行い、UTF-8またはShift_JISのCSVを出力する。白地に黒と赤の時刻表風デザイン。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#d9d9d9,#333);--soft:light-dark(#f4f4f4,#1a1a1a);--red:#e4002b;--ok:light-dark(#0a7a3d,#4fd08a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP","Archivo",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{border-top:10px solid var(--ink);padding-bottom:16px}
+h1{font:800 clamp(30px,5vw,48px)/1.05 "Archivo","Noto Sans JP",sans-serif;font-stretch:112%;margin:0 0 8px}
+h2{font:800 22px/1.2 "Archivo","Noto Sans JP",sans-serif;margin:0 0 4px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{color:var(--mute)}
+.step{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;border-top:3px solid var(--ink);padding-top:16px;margin-top:28px}
+.num{font:800 56px/0.9 "Archivo",sans-serif;font-stretch:112%;color:var(--red)}
+.row{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+input[type=text],select{font:16px "Noto Sans JP",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--ink);border-radius:0;padding:9px 10px;min-height:44px}
+input[type=text]{width:220px;max-width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible,.drop:focus-within{outline:3px solid var(--red);outline-offset:2px}
+button{font:700 16px "Noto Sans JP",system-ui,sans-serif;min-height:44px;padding:10px 20px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;border-radius:0}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.4;cursor:not-allowed}
+.drop{display:flex;flex-wrap:wrap;gap:12px;align-items:center;border:2px dashed var(--ink);padding:20px;background:var(--soft)}
+.drop.on{border-color:var(--red)}
+.drop input{font-size:16px;max-width:100%}
+.req{color:var(--red);font-weight:700}
+.scroll{overflow-x:auto;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+th{background:var(--ink);color:var(--bg);font-weight:700}
+#map td{white-space:normal}
+#map select,#map input[type=text]{width:100%;min-width:140px}
+#map .tgt{font-weight:700;width:180px}
+#map .sm{font-size:13px;color:var(--mute)}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+.stats{display:flex;flex-wrap:wrap;gap:8px 32px;margin:8px 0 12px}
+.stats b{font:800 36px/1 "Archivo",sans-serif;display:block}
+.stats span{font-size:13px;color:var(--mute)}
+.warn{color:var(--red)}
+ul.msgs{margin:0 0 12px;padding-left:20px;font-size:14px}
+.status{font-size:14px;margin-top:8px;min-height:1.5em}
+.status.ok{color:var(--ok)}.status.ng{color:var(--red)}
+td.bad{background:color-mix(in srgb,var(--red) 14%,transparent)}
+textarea{width:100%;height:160px;font:13px/1.4 ui-monospace,monospace;background:var(--soft);color:var(--ink);border:1px solid var(--line);padding:8px}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+@media(max-width:600px){.step{grid-template-columns:1fr;gap:4px}.num{font-size:40px}#map .tgt{width:auto}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>ユーザーマスタ流し込み用CSV変換</h1>
+<p class="lead">旧システムからダウンロードしたExcelを読み込み、ユーザーマスタの17項目に合わせたCSVを作成します。ファイルはブラウザ内で処理され、外部には送信されません。</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+
+<section class="step"><div class="num">1</div><div>
+<h2>旧システムのファイルを読み込む</h2>
+<p>「前システムダウンロード.xlsx」（.xlsx / .xls / .csv）を選択するか、ここにドロップしてください。</p>
+<div class="drop" id="drop"><input type="file" id="file" accept=".xlsx,.xls,.csv" aria-label="旧システムのファイル"></div>
+<div class="row" style="margin-top:12px">
+<label class="f">シート<select id="sheet" disabled></select></label>
+<label class="f">見出し行（行番号）<input type="text" id="hrow" value="1" inputmode="numeric" style="width:120px"></label>
+</div>
+<div class="status" id="loadmsg"></div>
+</div></section>
+
+<section class="step"><div class="num">2</div><div>
+<h2>バイヤーごとのコードを入力</h2>
+<p>会社グループコードと会社コードは全行に同じ値で出力されます。</p>
+<div class="row">
+<label class="f">会社グループコード <span class="req">必須</span><input type="text" id="grp" autocomplete="off"></label>
+<label class="f">会社コード <span class="req">必須</span><input type="text" id="cmp" autocomplete="off"></label>
+</div>
+</div></section>
+
+<section class="step"><div class="num">3</div><div>
+<h2>項目の対応付け</h2>
+<p>各項目に「元データの列」「固定値」「空欄」のいずれかを設定します。見出し名から自動で推定しますが、必ず確認してください。姓と名が別列の場合は「結合する列」で2列をつなげられます。</p>
+<div class="scroll"><table id="map"><thead><tr><th>流し込み項目</th><th>設定方法</th><th>値／元データの列</th><th>結合する列（任意）</th></tr></thead><tbody></tbody></table></div>
+<div class="row" style="margin-top:12px">
+<label class="chk"><input type="checkbox" id="trim" checked>前後の空白を除去</label>
+<label class="chk"><input type="checkbox" id="phone" checked>携帯電話の先頭0を補完（例：9012345678→09012345678）</label>
+<label class="chk"><input type="checkbox" id="skip" checked>ユーザコードが空の行は出力しない</label>
+<button id="reset" type="button">対応付けを初期状態に戻す</button>
+</div>
+</div></section>
+
+<section class="step"><div class="num">4</div><div>
+<h2>確認して出力</h2>
+<div class="stats" id="stats"></div>
+<ul class="msgs" id="msgs"></ul>
+<div class="row" style="margin-bottom:12px">
+<label class="f">文字コード<select id="enc"><option value="sjis">Shift_JIS</option><option value="utf8bom">UTF-8（BOM付き）</option><option value="utf8">UTF-8（BOMなし）</option></select></label>
+<label class="f">改行<select id="eol"><option value="crlf">CRLF</option><option value="lf">LF</option></select></label>
+<label class="f">ダブルクォート<select id="quote"><option value="auto">必要な場合のみ</option><option value="all">すべて囲む</option></select></label>
+<label class="chk"><input type="checkbox" id="hdr" checked>見出し行を出力</label>
+<label class="f">ファイル名<input type="text" id="outname" value="ユーザーマスタ流し込み用.csv"></label>
+</div>
+<div class="row">
+<button class="pri" id="dl" type="button" disabled>CSVをダウンロード</button>
+<button id="copy" type="button" disabled>CSVをコピー</button>
+</div>
+<div class="status" id="dlmsg"></div>
+<h2 style="margin-top:24px">プレビュー（先頭20行）</h2>
+<div class="scroll"><table id="prev"><thead></thead><tbody></tbody></table></div>
+<details style="margin-top:12px"><summary>CSVテキストを表示</summary><textarea id="raw" readonly></textarea></details>
+</div></section>
+
+</div></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/encoding-japanese/2.0.0/encoding.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// 流し込み項目（出力順）。mode: col=元データ列, fix=固定値, blank=空欄, co=手入力コード
+const FIELDS=[
+ {k:'登録区分',mode:'fix',val:'',syn:['登録区分']},
+ {k:'会社グループコード',mode:'co',src:'grp'},
+ {k:'会社コード',mode:'co',src:'cmp'},
+ {k:'ユーザコード',mode:'col',syn:['ユーザコード','ユーザーコード','ユーザID','ユーザーID','ユーザid','ログインID','ログインid','ログイン名','userid','usercode','社員番号','社員コード','従業員番号','担当者コード']},
+ {k:'氏名',mode:'col',syn:['氏名','名前','ユーザ名','ユーザー名','担当者名','社員名','氏名漢字','name']},
+ {k:'氏名（カナ）',mode:'col',syn:['氏名カナ','氏名(カナ)','カナ氏名','フリガナ','ふりがな','カナ','氏名フリガナ','よみ','読み']},
+ {k:'氏名（英）',mode:'col',syn:['氏名英','氏名(英)','氏名英字','英字氏名','英語氏名','ローマ字','氏名ローマ字','englishname']},
+ {k:'携帯電話',mode:'col',syn:['携帯電話','携帯電話番号','携帯番号','携帯','mobile','電話番号','tel']},
+ {k:'メールアドレス',mode:'col',syn:['メールアドレス','メール','mailaddress','email','e-mail','mail']},
+ {k:'パスワード',mode:'blank',syn:['パスワード','password']},
+ {k:'一時パスワード',mode:'blank'},
+ {k:'一時パスワード削除フラグ',mode:'blank'},
+ {k:'利用開始日',mode:'fix',val:"'2026-12-01"},
+ {k:'利用終了日',mode:'fix',val:"'9999-12-31"},
+ {k:'支払通知メール受信可否フラグ',mode:'blank'},
+ {k:'二段階認証設定',mode:'fix',val:'2'},
+ {k:'最終ログイン日時',mode:'blank'}
+];
+const LS='umcsv-v1';
+let wb=null,headers=[],rows=[],map=[],csvText='';
+
+const norm=s=>String(s).toLowerCase().replace(/[\s　()（）\[\]【】_\-・:：]/g,'');
+function guess(f){
+ if(f.mode!=='col'&&!f.syn) return null;
+ const n=headers.map(norm);
+ for(const s of f.syn||[]){const i=n.indexOf(norm(s));if(i>=0)return i}
+ if(f.mode!=='col') return null;
+ for(const s of f.syn||[]){const t=norm(s);if(t.length<3)continue;const i=n.findIndex(h=>h.includes(t));if(i>=0)return i}
+ return null;
+}
+function defaults(){
+ const used=new Set();
+ map=FIELDS.map(f=>{
+  if(f.mode==='co') return {mode:'co'};
+  const g=headers.length?guess(f):null;
+  if(g!==null&&!used.has(g)&&(f.mode==='col'||f.k==='登録区分'||f.k==='パスワード')){used.add(g);return {mode:'col',c1:headers[g],c2:'',val:f.val||''}}
+  return {mode:f.mode==='col'?'blank':f.mode,c1:'',c2:'',val:f.val||''};
+ });
+}
+function save(){try{localStorage.setItem(LS,JSON.stringify({map,sig:headers.join('|'),grp:$('grp').value,cmp:$('cmp').value,enc:$('enc').value,eol:$('eol').value,quote:$('quote').value}))}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem(LS)||'null')}catch(e){return null}}
+
+function colOpts(sel){return '<option value="">（選択）</option>'+headers.map(h=>`<option value="${esc(h)}"${h===sel?' selected':''}>${esc(h)}</option>`).join('')}
+function renderMap(){
+ $('map').tBodies[0].innerHTML=FIELDS.map((f,i)=>{
+  const m=map[i];
+  if(m.mode==='co') return `<tr><td class="tgt">${f.k}</td><td colspan="3" class="sm">手順2で入力した値</td></tr>`;
+  const modeSel=`<select data-i="${i}" data-p="mode" aria-label="${f.k}の設定方法"><option value="col"${m.mode==='col'?' selected':''}>元データの列</option><option value="fix"${m.mode==='fix'?' selected':''}>固定値</option><option value="blank"${m.mode==='blank'?' selected':''}>空欄</option></select>`;
+  let v='',j='';
+  if(m.mode==='col'){v=`<select data-i="${i}" data-p="c1" aria-label="${f.k}の列">${colOpts(m.c1)}</select>`;j=`<select data-i="${i}" data-p="c2" aria-label="${f.k}に結合する列">${colOpts(m.c2)}</select>`}
+  else if(m.mode==='fix'){v=`<input type="text" data-i="${i}" data-p="val" value="${esc(m.val)}" aria-label="${f.k}の固定値">`}
+  else v='<span class="sm">空欄で出力</span>';
+  return `<tr><td class="tgt">${f.k}</td><td>${modeSel}</td><td>${v}</td><td>${j}</td></tr>`;
+ }).join('');
+}
+
+function cellVal(r,name){const i=headers.indexOf(name);return i<0?'':(r[i]??'')}
+function build(){
+ const grp=$('grp').value.trim(),cmp=$('cmp').value.trim(),trim=$('trim').checked,ph=$('phone').checked;
+ const out=[];
+ for(const r of rows){
+  const line=FIELDS.map((f,i)=>{
+   const m=map[i];let v='';
+   if(m.mode==='co') v=f.src==='grp'?grp:cmp;
+   else if(m.mode==='fix') v=m.val;
+   else if(m.mode==='col'){
+    let a=String(cellVal(r,m.c1)),b=m.c2?String(cellVal(r,m.c2)):'';
+    if(trim){a=a.trim();b=b.trim()}
+    v=b?(a?a+(f.k==='氏名'?'　':' ')+b:b):a;
+    if(f.k==='携帯電話'&&ph&&/^[1-9]\d{8,9}$/.test(v.replace(/-/g,''))) v='0'+v;
+   }
+   return v;
+  });
+  if($('skip').checked&&!line[3]) continue;
+  out.push(line);
+ }
+ return out;
+}
+function q(v,all){v=String(v);return (all||/[",\r\n]/.test(v))?'"'+v.replace(/"/g,'""')+'"':v}
+
+function refresh(){
+ const out=rows.length?build():[];
+ const all=$('quote').value==='all',eol=$('eol').value==='crlf'?'\r\n':'\n';
+ const lines=($('hdr').checked?[FIELDS.map(f=>f.k)]:[]).concat(out).map(r=>r.map(v=>q(v,all)).join(','));
+ csvText=lines.join(eol)+(lines.length?eol:'');
+ // チェック
+ const msgs=[],bad=new Set();
+ if(!$('grp').value.trim()) msgs.push('会社グループコードが未入力です。');
+ if(!$('cmp').value.trim()) msgs.push('会社コードが未入力です。');
+ const uc=map[3];if(rows.length&&(uc.mode!=='col'||!uc.c1)) msgs.push('ユーザコードの列が選択されていません。');
+ if(map[0].mode==='fix'&&!map[0].val) msgs.push('登録区分が空欄です。システムの仕様に合わせて値（例：新規登録を表す区分値）を入力してください。');
+ const seen=new Map();let dup=0,mailNg=0;
+ out.forEach((r,ri)=>{if(r[3]){if(seen.has(r[3])){dup++;bad.add(ri+':3');bad.add(seen.get(r[3])+':3')}else seen.set(r[3],ri)}
+  if(r[8]&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r[8])){mailNg++;bad.add(ri+':8')}});
+ if(dup) msgs.push(`ユーザコードの重複が ${dup} 件あります（プレビューで赤く表示）。`);
+ if(mailNg) msgs.push(`メールアドレスの形式が不正な行が ${mailNg} 件あります。`);
+ const skipped=rows.length-out.length;
+ $('stats').innerHTML=`<div><b>${rows.length}</b><span>元データ行数</span></div><div><b>${out.length}</b><span>出力行数</span></div><div><b class="${msgs.length?'warn':''}">${msgs.length}</b><span>確認事項</span></div>`+(skipped?`<div><b>${skipped}</b><span>除外（ユーザコード空）</span></div>`:'');
+ $('msgs').innerHTML=msgs.map(m=>`<li class="warn">${esc(m)}</li>`).join('');
+ $('prev').tHead.innerHTML='<tr>'+FIELDS.map(f=>`<th>${f.k}</th>`).join('')+'</tr>';
+ $('prev').tBodies[0].innerHTML=out.slice(0,20).map((r,ri)=>'<tr>'+r.map((v,ci)=>`<td${bad.has(ri+':'+ci)?' class="bad"':''}>${esc(v)}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${FIELDS.length}" class="lead">ファイルを読み込むとここに表示されます</td></tr>`;
+ $('raw').value=csvText;
+ $('dl').disabled=$('copy').disabled=!out.length;
+ save();
+}
+
+function readSheet(){
+ if(!wb) return;
+ const ws=wb.Sheets[$('sheet').value];
+ const all=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:'',dateNF:'yyyy-mm-dd',blankrows:false});
+ const h=Math.max(1,parseInt($('hrow').value,10)||1)-1;
+ headers=(all[h]||[]).map((x,i)=>String(x).trim()||`列${i+1}`);
+ // 重複見出しを一意に
+ const cnt={};headers=headers.map(x=>{cnt[x]=(cnt[x]||0)+1;return cnt[x]>1?`${x}(${cnt[x]})`:x});
+ rows=all.slice(h+1).filter(r=>r.some(c=>String(c).trim()!==''));
+ const st=load();
+ if(st&&st.map&&st.map.length===FIELDS.length&&st.sig===headers.join('|')&&headers.length){map=st.map}else defaults();
+ renderMap();
+ $('loadmsg').className='status ok';$('loadmsg').textContent=`${headers.length}列・${rows.length}行を読み込みました。`;
+ refresh();
+}
+async function openFile(f){
+ if(!f) return;
+ 
+ if(typeof XLSX==='undefined'){$('loadmsg').className='status ng';$('loadmsg').textContent='Excel読み込みライブラリを取得できませんでした。再読み込みしてください。';return}
+ try{
+  const buf=await f.arrayBuffer();
+  let opts={type:'array',cellDates:true};
+  if(/\.csv$/i.test(f.name)&&typeof Encoding!=='undefined'){const u=new Uint8Array(buf);const enc=Encoding.detect(u);opts={type:'string',cellDates:true};wb=XLSX.read(Encoding.convert(u,{to:'UNICODE',from:enc==='UTF8'||enc==='ASCII'?'UTF8':'SJIS',type:'string'}).replace(/^﻿/,''),opts)}
+  else wb=XLSX.read(buf,opts);
+  $('sheet').innerHTML=wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join('');$('sheet').disabled=false;
+  readSheet();
+ }catch(e){$('loadmsg').className='status ng';$('loadmsg').textContent='読み込みに失敗しました：'+e.message}
+}
+
+// 初期化
+const st=load();
+if(st){['grp','cmp','enc','eol','quote'].forEach(k=>{if(st[k]!=null)$(k).value=st[k]})}
+defaults();
+renderMap();refresh();
+
+$('file').addEventListener('change',e=>openFile(e.target.files[0]));
+const d=$('drop');
+d.addEventListener('dragover',e=>{e.preventDefault();d.classList.add('on')});
+d.addEventListener('dragleave',()=>d.classList.remove('on'));
+d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('on');openFile(e.dataTransfer.files[0])});
+$('sheet').addEventListener('change',readSheet);
+$('hrow').addEventListener('change',readSheet);
+$('map').addEventListener('change',e=>{const t=e.target,i=+t.dataset.i,p=t.dataset.p;if(!p)return;map[i][p]=t.value;if(p==='mode')renderMap();refresh()});
+$('map').addEventListener('input',e=>{const t=e.target;if(t.dataset.p==='val'){map[+t.dataset.i].val=t.value;refresh()}});
+['grp','cmp'].forEach(k=>$(k).addEventListener('input',refresh));
+['trim','phone','skip','hdr','eol','quote','enc'].forEach(k=>$(k).addEventListener('change',refresh));
+$('reset').addEventListener('click',()=>{defaults();renderMap();refresh()});
+
+function bytes(){
+ const enc=$('enc').value;
+ if(enc==='sjis'){
+  if(typeof Encoding==='undefined') throw new Error('Shift_JIS変換ライブラリを取得できませんでした');
+  return new Uint8Array(Encoding.convert(Encoding.stringToCode(csvText),{to:'SJIS',from:'UNICODE'}));
+ }
+ const u=new TextEncoder().encode(csvText);
+ if(enc==='utf8') return u;
+ const b=new Uint8Array(u.length+3);b.set([0xEF,0xBB,0xBF]);b.set(u,3);return b;
+}
+const msg=(t,ok)=>{$('dlmsg').className='status '+(ok?'ok':'ng');$('dlmsg').textContent=t};
+let dlp=null;
+$('dl').addEventListener('click',async()=>{
+ const f=($('outname').value.trim()||'ユーザーマスタ流し込み用').replace(/(\.csv)?$/i,'.csv');
+ try{
+  const data=bytes();
+  dlp=dlp||(window.claude?.use?window.claude.use('downloads'):Promise.resolve(null));
+  const dl=await dlp;
+  if(dl){await dl.save({filename:f,data});msg('ダウンロードしました。',true);return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download=f;document.body.appendChild(a);a.click();a.remove();
+  msg('ダウンロードを開始しました。保存されない場合は「CSVをコピー」をお使いください。',true);
+ }catch(e){msg(e&&e.code==='declined'?'保存がキャンセルされました。':'ダウンロードできませんでした：'+(e.message||e.code),false)}
+});
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(csvText);msg('クリップボードにコピーしました（文字コードはUTF-8になります）。',true)}catch(e){$('raw').closest('details').open=true;$('raw').select();msg('自動コピーできませんでした。下のテキストを選択してコピーしてください。',false)}});
+}
+</script>
+</body>
+</html>
