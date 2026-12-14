@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ユーザーマスタCSV変換</title>
-<meta name="claude:search" content="旧システムからダウンロードしたバイヤー担当者のExcelをアップロードするだけで、ユーザーマスタ流し込み用のExcel（17項目）とCSVに変換するツール。会社グループコードと会社コードを入力し、プレビューとチェック結果を確認して出力する。白地に黒と赤の時刻表風デザイン。">
+<title>マスタ流し込み用CSV変換</title>
+<meta name="claude:search" content="旧システムからダウンロードしたバイヤー担当者のExcelをアップロードするだけで、ユーザーマスタと組織マスタの流し込み用Excel・CSVに変換するツール。会社グループコードと会社コードを入力し、組織は部署名の重複を除いて8桁の組織コードを採番する。プレビューとチェック結果を確認して出力する。白地に黒と赤の時刻表風デザイン。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -15,12 +15,17 @@ html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP","Archivo",system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-header.band{border-top:10px solid var(--ink);padding-bottom:8px}
+header.band{border-top:10px solid var(--ink);padding-bottom:0}
 h1{font:800 clamp(30px,5vw,48px)/1.05 "Archivo","Noto Sans JP",sans-serif;font-stretch:112%;margin:0 0 8px}
 h2{font:800 22px/1.2 "Archivo","Noto Sans JP",sans-serif;margin:0 0 6px}
 p{margin:0 0 12px;max-width:70ch}
 .lead{color:var(--mute)}
+nav.tabs{display:flex;flex-wrap:wrap;gap:0;margin-top:20px;border-bottom:3px solid var(--ink)}
+nav.tabs a{display:flex;align-items:center;min-height:48px;padding:8px 22px;font-weight:700;font-size:17px;color:var(--ink);text-decoration:none;border:2px solid transparent;border-bottom:0}
+nav.tabs a[aria-current=page]{background:var(--ink);color:var(--bg)}
+nav.tabs a:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
 .step{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;border-top:3px solid var(--ink);padding-top:16px;margin-top:28px}
+.wrap>.step:first-child{border-top:0;margin-top:0}
 .num{font:800 56px/0.9 "Archivo",sans-serif;font-stretch:112%;color:var(--red)}
 .row{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end}
 label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
@@ -39,9 +44,9 @@ button:disabled{opacity:.4;cursor:not-allowed}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
 th{background:var(--ink);color:var(--bg);font-weight:700}
-#rules td{white-space:normal}
-#rules td:first-child{font-weight:700;width:200px}
-#rules input{width:160px;min-height:36px;padding:4px 8px}
+.rules td{white-space:normal}
+.rules td:first-child{font-weight:700;width:200px}
+.rules input{width:160px;min-height:36px;padding:4px 8px}
 .stats{display:flex;flex-wrap:wrap;gap:8px 32px;margin:8px 0 12px}
 .stats b{font:800 40px/1 "Archivo",sans-serif;display:block}
 .stats span{font-size:13px;color:var(--mute)}
@@ -51,55 +56,57 @@ ul.msgs{margin:0 0 12px;padding-left:20px;font-size:14px}
 .status.ok{color:var(--ok)}.status.ng{color:var(--red)}
 td.bad{background:color-mix(in srgb,var(--red) 16%,transparent)}
 td.chg{font-weight:700}
+td.dup{color:var(--red);font-weight:700}
 textarea{width:100%;height:160px;font:13px/1.4 ui-monospace,monospace;background:var(--soft);color:var(--ink);border:1px solid var(--line);padding:8px}
 details{margin-top:16px}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
-@media(max-width:600px){.step{grid-template-columns:1fr;gap:4px}.num{font-size:40px}#rules td:first-child{width:auto}}
+[hidden]{display:none!important}
+@media(max-width:600px){.step{grid-template-columns:1fr;gap:4px}.num{font-size:40px}.rules td:first-child{width:auto}nav.tabs a{padding:8px 14px;font-size:15px}}
 </style>
 </head>
 <body>
 <header class="band"><div class="wrap">
-<h1>ユーザーマスタ流し込み用CSV変換</h1>
-<p class="lead">旧システムからダウンロードしたExcelをアップロードするだけで、ユーザーマスタ流し込み用のファイル（17項目）を作成します。ファイルはブラウザ内で処理され、外部には送信されません。</p>
+<h1>マスタ流し込み用CSV変換</h1>
+<p class="lead">旧システムからダウンロードしたExcelをアップロードするだけで、各マスタの流し込み用ファイルを作成します。ファイルはブラウザ内で処理され、外部には送信されません。</p>
+<nav class="tabs" aria-label="マスタの種類"><a href="#user" id="t_user">ユーザーマスタ</a><a href="#org" id="t_org">組織マスタ</a></nav>
 </div></header>
 
-<main class="band" style="padding-top:0"><div class="wrap">
+<main class="band"><div class="wrap">
 
 <section class="step"><div class="num">1</div><div>
 <h2>会社コードを入力</h2>
-<p>バイヤーごとに異なる値です。全行に同じ値で出力され、次回のために記憶されます。</p>
+<p>バイヤーごとに異なる値です。全マスタ・全行に同じ値で出力され、次回のために記憶されます。</p>
 <div class="row">
 <label class="f">会社グループコード <span class="req">必須</span><input type="text" id="grp" autocomplete="off" placeholder="例：JAF"></label>
 <label class="f">会社コード <span class="req">必須</span><input type="text" id="cmp" autocomplete="off" placeholder="例：JAF00"></label>
 </div>
 </div></section>
 
+<!-- ユーザーマスタ -->
+<div id="p_user">
 <section class="step"><div class="num">2</div><div>
 <h2>前システムのExcelをアップロード</h2>
-<div class="drop" id="drop"><b>「前システムダウンロード.xlsx」をここにドロップ</b><span class="lead">または</span><input type="file" id="file" accept=".xlsx,.xls,.csv" aria-label="前システムのファイル"></div>
-<div class="status" id="loadmsg"></div>
+<div class="drop" id="u_drop"><b>「前システムダウンロード.xlsx」をここにドロップ</b><span class="lead">または</span><input type="file" id="u_file" accept=".xlsx,.xls,.csv" aria-label="前システムのファイル（ユーザー）"></div>
+<div class="status" id="u_load"></div>
 </div></section>
-
 <section class="step"><div class="num">3</div><div>
 <h2>確認して出力</h2>
-<div class="stats" id="stats"></div>
-<ul class="msgs" id="msgs"></ul>
+<div class="stats" id="u_stats"></div>
+<ul class="msgs" id="u_msgs"></ul>
 <div class="row">
-<button class="pri" id="dlx" type="button" disabled>Excelで出力（.xlsx）</button>
-<button id="dlc" type="button" disabled>CSVで出力</button>
-<label class="f">CSVの文字コード<select id="enc"><option value="sjis">Shift_JIS</option><option value="utf8bom">UTF-8（BOM付き）</option><option value="utf8">UTF-8（BOMなし）</option></select></label>
+<button class="pri" id="u_dlx" type="button" disabled>Excelで出力（.xlsx）</button>
+<button id="u_dlc" type="button" disabled>CSVで出力</button>
+<label class="f">CSVの文字コード<select id="u_enc"><option value="sjis">Shift_JIS</option><option value="utf8bom">UTF-8（BOM付き）</option><option value="utf8">UTF-8（BOMなし）</option></select></label>
 </div>
-<div class="status" id="dlmsg"></div>
+<div class="status" id="u_dlmsg"></div>
 <h2 style="margin-top:24px">出力プレビュー</h2>
 <p class="lead" style="font-size:14px">太字は元データから変換・補完した値、赤は要確認のセルです。</p>
-<div class="scroll"><table id="prev"><thead></thead><tbody></tbody></table></div>
+<div class="scroll"><table id="u_prev"><thead></thead><tbody></tbody></table></div>
 </div></section>
-
-<details id="ruleBox"><summary>変換ルール（固定値の変更）</summary>
-<div class="scroll"><table id="rules"><thead><tr><th>流し込み項目</th><th>作り方</th></tr></thead><tbody>
-<tr><td>登録区分</td><td>固定値 <input type="text" id="v_kbn" aria-label="登録区分"> （空欄のまま出力）</td></tr>
-<tr><td>会社グループコード</td><td>手順1で入力した値</td></tr>
-<tr><td>会社コード</td><td>手順1で入力した値</td></tr>
+<details><summary>変換ルール（固定値の変更）</summary>
+<div class="scroll"><table class="rules"><thead><tr><th>流し込み項目</th><th>作り方</th></tr></thead><tbody>
+<tr><td>登録区分</td><td>固定値 <input type="text" id="u_kbn" aria-label="登録区分"> （空欄のまま出力）</td></tr>
+<tr><td>会社グループコード／会社コード</td><td>手順1で入力した値</td></tr>
 <tr><td>ユーザコード</td><td>バイヤー担当者メールアドレスの「@」より前</td></tr>
 <tr><td>氏名</td><td>バイヤー担当者名（姓）＋半角スペース＋（名）</td></tr>
 <tr><td>氏名（カナ）</td><td>バイヤー担当者名（カナ）（姓）＋半角スペース＋（名）</td></tr>
@@ -107,15 +114,62 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <tr><td>携帯電話</td><td>バイヤー担当者電話番号。数字だけで先頭の0が落ちている場合は0を補う（368339122 → 0368339122）</td></tr>
 <tr><td>メールアドレス</td><td>バイヤー担当者メールアドレス</td></tr>
 <tr><td>パスワード／一時パスワード／一時パスワード削除フラグ</td><td>空欄</td></tr>
-<tr><td>利用開始日</td><td>固定値 <input type="text" id="v_start" aria-label="利用開始日"></td></tr>
-<tr><td>利用終了日</td><td>「有効化」は <input type="text" id="v_end" aria-label="有効時の利用終了日">、「無効化」は利用開始日と同じ日</td></tr>
+<tr><td>利用開始日</td><td>固定値 <input type="text" id="u_start" aria-label="利用開始日"></td></tr>
+<tr><td>利用終了日</td><td>「有効化」は <input type="text" id="u_end" aria-label="有効時の利用終了日">、「無効化」は利用開始日と同じ日</td></tr>
 <tr><td>支払通知メール受信可否フラグ</td><td>空欄</td></tr>
-<tr><td>二段階認証設定</td><td>固定値 <input type="text" id="v_2fa" aria-label="二段階認証設定"></td></tr>
+<tr><td>二段階認証設定</td><td>固定値 <input type="text" id="u_tfa" aria-label="二段階認証設定"></td></tr>
 <tr><td>最終ログイン日時</td><td>空欄</td></tr>
 </tbody></table></div>
-<div class="row" style="margin-top:8px"><button id="reset" type="button">初期値に戻す</button></div>
+<div class="row" style="margin-top:8px"><button id="u_reset" type="button">初期値に戻す</button></div>
 </details>
-<details><summary>CSVテキストを表示</summary><textarea id="raw" readonly aria-label="CSVテキスト"></textarea></details>
+<details><summary>CSVテキストを表示</summary><textarea id="u_raw" readonly aria-label="CSVテキスト（ユーザー）"></textarea></details>
+</div>
+
+<!-- 組織マスタ -->
+<div id="p_org" hidden>
+<section class="step"><div class="num">2</div><div>
+<h2>前システムの組織Excelをアップロード</h2>
+<div class="drop" id="o_drop"><b>「前システムダウンロード_組織.xlsx」をここにドロップ</b><span class="lead">または</span><input type="file" id="o_file" accept=".xlsx,.xls,.csv" aria-label="前システムのファイル（組織）"></div>
+<div class="status" id="o_load"></div>
+</div></section>
+<section class="step"><div class="num">3</div><div>
+<h2>組織コードの採番</h2>
+<p>重複を除いた組織に、8桁の組織コードを順番に振ります。</p>
+<div class="row">
+<label class="f">最初のコード<input type="text" id="o_first" inputmode="numeric" style="width:150px"></label>
+<label class="f">増分<input type="text" id="o_step" inputmode="numeric" style="width:110px"></label>
+<label class="f">並び順<select id="o_sort"><option value="src">元データの登場順</option><option value="name">組織名順</option></select></label>
+</div>
+</div></section>
+<section class="step"><div class="num">4</div><div>
+<h2>確認して出力</h2>
+<div class="stats" id="o_stats"></div>
+<ul class="msgs" id="o_msgs"></ul>
+<div class="row">
+<button class="pri" id="o_dlx" type="button" disabled>Excelで出力（.xlsx）</button>
+<button id="o_dlc" type="button" disabled>CSVで出力</button>
+<label class="f">CSVの文字コード<select id="o_enc"><option value="sjis">Shift_JIS</option><option value="utf8bom">UTF-8（BOM付き）</option><option value="utf8">UTF-8（BOMなし）</option></select></label>
+</div>
+<div class="status" id="o_dlmsg"></div>
+<h2 style="margin-top:24px">出力プレビュー</h2>
+<p class="lead" style="font-size:14px">「重複」は同じ組織名が元データに何行あったか（1行にまとめて出力）、「元の行」はその組織が登場する行です。</p>
+<div class="scroll"><table id="o_prev"><thead></thead><tbody></tbody></table></div>
+</div></section>
+<details><summary>変換ルール（固定値の変更）</summary>
+<div class="scroll"><table class="rules"><thead><tr><th>流し込み項目</th><th>作り方</th></tr></thead><tbody>
+<tr><td>登録区分</td><td>固定値 <input type="text" id="o_kbn" aria-label="登録区分（組織）"> （空欄のまま出力）</td></tr>
+<tr><td>会社グループコード／会社コード</td><td>手順1で入力した値</td></tr>
+<tr><td>組織コード</td><td>8桁で採番（手順3）</td></tr>
+<tr><td>組織名</td><td>バイヤー部署名。前後の空白を除き、全角・半角の違いも同じ組織として重複を除外</td></tr>
+<tr><td>表示順</td><td>固定値 <input type="text" id="o_ord" aria-label="表示順"></td></tr>
+<tr><td>親組織コード／郵便番号／住所１／住所２／TEL（外線）／FAX／部門／メールアドレス</td><td>空欄</td></tr>
+<tr><td>利用開始日</td><td>固定値 <input type="text" id="o_start" aria-label="利用開始日（組織）"></td></tr>
+<tr><td>利用終了日</td><td>固定値 <input type="text" id="o_end" aria-label="利用終了日（組織）"></td></tr>
+</tbody></table></div>
+<div class="row" style="margin-top:8px"><button id="o_reset" type="button">初期値に戻す</button></div>
+</details>
+<details><summary>CSVテキストを表示</summary><textarea id="o_raw" readonly aria-label="CSVテキスト（組織）"></textarea></details>
+</div>
 
 </div></main>
 
@@ -125,15 +179,18 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const OUT=['登録区分','会社グループコード','会社コード','ユーザコード','氏名','氏名（カナ）','氏名（英）','携帯電話','メールアドレス','パスワード','一時パスワード','一時パスワード削除フラグ','利用開始日','利用終了日','支払通知メール受信可否フラグ','二段階認証設定','最終ログイン日時'];
-const DEF={v_kbn:'',v_start:'2026-12-01',v_end:'9999-12-31',v_2fa:'2'};
-const LS='umcsv-v2';
-let src=null,out=[],csvText='';
+const s=v=>v==null?'':String(v).trim();
+// 見出しの表記ゆれを吸収（全角/半角・括弧・空白）
+const norm=v=>String(v).normalize('NFKC').replace(/[\s()（）]/g,'');
+const q=v=>/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+const LS='umcsv-v3';
+let store={};try{store=JSON.parse(localStorage.getItem(LS)||localStorage.getItem('umcsv-v2')||'{}')||{}}catch(e){}
+const persist=()=>{try{localStorage.setItem(LS,JSON.stringify(store))}catch(e){}};
+const company=()=>({grp:$('grp').value.trim(),cmp:$('cmp').value.trim()});
 
-// 見出しの表記ゆれを吸収（全角/半角括弧・空白）
-const norm=s=>String(s).normalize('NFKC').replace(/[\s()（）]/g,'');
-// 前システムの列を見出しから特定
-const COLS={
+/* ===== ユーザーマスタ ===== */
+const U_OUT=['登録区分','会社グループコード','会社コード','ユーザコード','氏名','氏名（カナ）','氏名（英）','携帯電話','メールアドレス','パスワード','一時パスワード','一時パスワード削除フラグ','利用開始日','利用終了日','支払通知メール受信可否フラグ','二段階認証設定','最終ログイン日時'];
+const U_COLS={
  sei:h=>/担当者名姓$/.test(h)&&!h.includes('カナ'),
  mei:h=>/担当者名名$/.test(h)&&!h.includes('カナ'),
  ksei:h=>h.includes('カナ')&&h.endsWith('姓'),
@@ -142,29 +199,22 @@ const COLS={
  tel:h=>h.includes('電話'),
  act:h=>h.includes('有効化')||h.includes('無効化')
 };
-const COLNAME={sei:'バイヤー担当者名（姓）',mei:'バイヤー担当者名（名）',ksei:'バイヤー担当者名（カナ）（姓）',kmei:'バイヤー担当者名（カナ）（名）',mail:'バイヤー担当者メールアドレス',tel:'バイヤー担当者電話番号',act:'ユーザーの有効化or無効化'};
-
-function findHeader(aoa){
+const U_NAME={sei:'バイヤー担当者名（姓）',mei:'バイヤー担当者名（名）',ksei:'バイヤー担当者名（カナ）（姓）',kmei:'バイヤー担当者名（カナ）（名）',mail:'バイヤー担当者メールアドレス',tel:'バイヤー担当者電話番号',act:'ユーザーの有効化or無効化'};
+function findHeader(aoa,cols,need){
  for(let r=0;r<Math.min(aoa.length,20);r++){
-  const h=aoa[r].map(norm);const idx={};
-  for(const k in COLS) idx[k]=h.findIndex(COLS[k]);
-  if(idx.mail>=0&&idx.sei>=0) return {row:r,idx};
+  const h=aoa[r].map(norm),idx={};
+  for(const k in cols) idx[k]=h.findIndex(cols[k]);
+  if(need.every(k=>idx[k]>=0)) return {row:r,idx};
  }
  return null;
 }
-const s=v=>v==null?'':String(v).trim();
 const join=(a,b)=>[a,b].filter(Boolean).join(' ');
-function fixTel(v){
- const t=s(v).normalize('NFKC');
- return /^[1-9]\d{8,9}$/.test(t)?'0'+t:t;
-}
-
-// 変換本体：前システムの行 → 17項目
-function convert(aoa,o){
- const hd=findHeader(aoa);
+const fixTel=v=>{const t=s(v).normalize('NFKC');return /^[1-9]\d{8,9}$/.test(t)?'0'+t:t};
+function convertUser(aoa,o){
+ const hd=findHeader(aoa,U_COLS,['mail','sei']);
  if(!hd) throw new Error('見出し行が見つかりません。「バイヤー担当者名（姓）」「バイヤー担当者メールアドレス」を含むファイルか確認してください。');
  const {idx}=hd,g=(r,k)=>idx[k]>=0?r[idx[k]]:'';
- const missing=Object.keys(COLS).filter(k=>idx[k]<0).map(k=>COLNAME[k]);
+ const missing=Object.keys(U_COLS).filter(k=>idx[k]<0).map(k=>U_NAME[k]);
  const rows=[];
  aoa.slice(hd.row+1).forEach((r,i)=>{
   if(!r.some(c=>s(c)!=='')) return;
@@ -172,8 +222,7 @@ function convert(aoa,o){
   const mail=s(g(r,'mail')).normalize('NFKC');
   const code=mail.includes('@')?mail.split('@')[0]:'';
   const telRaw=s(g(r,'tel')),tel=fixTel(telRaw);
-  const act=s(g(r,'act'));
-  const off=act.includes('無効');
+  const act=s(g(r,'act')),off=act.includes('無効');
   const row=[o.kbn,o.grp,o.cmp,code,join(s(g(r,'sei')),s(g(r,'mei'))),join(s(g(r,'ksei')),s(g(r,'kmei'))),'',tel,mail,'','','',o.start,off?o.start:o.end,'',o.tfa,''];
   const m={3:'chg',4:'chg',5:'chg'};
   if(tel!==telRaw)m[7]='chg';if(off)m[13]='chg';
@@ -182,102 +231,150 @@ function convert(aoa,o){
   else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){m[8]='bad';why.push('メールアドレスの形式が不正')}
   if(!row[4]){m[4]='bad';why.push('氏名が空')}
   if(act&&!/有効|無効/.test(act)){m[13]='bad';why.push(`有効化/無効化の値が不明（${act}）`)}
-  rows.push({line,row,m,why});
+  rows.push({line,row,m,why,off});
  });
- // ユーザコード重複
  const seen={};rows.forEach(x=>{const c=x.row[3];if(c)(seen[c]=seen[c]||[]).push(x)});
  for(const c in seen) if(seen[c].length>1) seen[c].forEach(x=>{x.m[3]='bad';x.why.push(`ユーザコード「${c}」が重複（${seen[c].map(y=>y.line+'行目').join('・')}）`)});
- return {rows,missing};
+ const msgs=[];
+ if(missing.length) msgs.push('次の列が見つかりません（空欄で出力されます）：'+missing.join('、'));
+ rows.forEach(x=>x.why.forEach(w=>msgs.push(`元データ${x.line}行目：${w}`)));
+ const off=rows.filter(x=>x.off).length;
+ return {rows,msgs,stats:[[rows.length,'出力ユーザー数'],[rows.length-off,'有効化'],[off,'無効化（終了日＝開始日）']]};
 }
 
-function opts(){return {grp:$('grp').value.trim(),cmp:$('cmp').value.trim(),kbn:$('v_kbn').value,start:$('v_start').value.trim(),end:$('v_end').value.trim(),tfa:$('v_2fa').value.trim()}}
-const KEYS=['grp','cmp','enc',...Object.keys(DEF)];
-function save(){try{const o={};KEYS.forEach(k=>o[k]=$(k).value);localStorage.setItem(LS,JSON.stringify(o))}catch(e){}}
-function restore(){let o=null;try{o=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
- for(const k in DEF)$(k).value=DEF[k];
- if(o)KEYS.forEach(k=>{if(o[k]!=null)$(k).value=o[k]})}
-
-const q=v=>/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
-function refresh(){
- save();
- const o=opts(),msgs=[];
- let res=null;
- if(src){try{res=convert(src,o)}catch(e){msgs.push(e.message)}}
- out=res?res.rows:[];
- if(!o.grp) msgs.push('会社グループコードが未入力です。');
- if(!o.cmp) msgs.push('会社コードが未入力です。');
- if(res&&res.missing.length) msgs.push('次の列が見つかりません（空欄で出力されます）：'+res.missing.join('、'));
- out.forEach(x=>x.why.forEach(w=>msgs.push(`元データ${x.line}行目：${w}`)));
- csvText=[OUT,...out.map(x=>x.row)].map(r=>r.map(v=>q(String(v))).join(',')).join('\r\n')+'\r\n';
- const off=out.filter(x=>x.m[13]==='chg').length;
- $('stats').innerHTML=src?`<div><b>${out.length}</b><span>出力ユーザー数</span></div><div><b>${out.length-off}</b><span>有効化</span></div><div><b>${off}</b><span>無効化（終了日＝開始日）</span></div><div><b class="${msgs.length?'warn':''}">${msgs.length}</b><span>要確認</span></div>`:'';
- $('msgs').innerHTML=msgs.map(m=>`<li class="warn">${esc(m)}</li>`).join('');
- $('prev').tHead.innerHTML='<tr><th>元の行</th>'+OUT.map(h=>`<th>${h}</th>`).join('')+'</tr>';
- $('prev').tBodies[0].innerHTML=out.map(x=>`<tr><td>${x.line}</td>`+x.row.map((v,i)=>`<td${x.m[i]?` class="${x.m[i]}"`:''}>${esc(v)}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${OUT.length+1}" class="lead">Excelをアップロードするとここに表示されます</td></tr>`;
- $('raw').value=out.length?csvText:'';
- $('dlx').disabled=$('dlc').disabled=!out.length;
+/* ===== 組織マスタ ===== */
+const O_OUT=['登録区分','会社グループコード','会社コード','組織コード','組織名','表示順','親組織コード','郵便番号','住所１','住所２','TEL（外線）','FAX','部門','メールアドレス','利用開始日','利用終了日'];
+const O_COLS={dept:h=>h==='バイヤー部署名'||h==='部署名'||h==='組織名'};
+const orgKey=v=>s(v).normalize('NFKC').replace(/\s+/g,' ');
+function convertOrg(aoa,o){
+ const hd=findHeader(aoa,O_COLS,['dept']);
+ if(!hd) throw new Error('見出し行が見つかりません。「バイヤー部署名」を含むファイルか確認してください。');
+ const ci=hd.idx.dept,msgs=[];
+ let list=[],map=new Map(),blank=[],total=0;
+ aoa.slice(hd.row+1).forEach((r,i)=>{
+  if(!r.some(c=>s(c)!=='')) return;
+  total++;
+  const line=hd.row+2+i,name=s(r[ci]);
+  if(!name){blank.push(line);return}
+  const k=orgKey(name);
+  if(map.has(k)){map.get(k).lines.push(line);return}
+  const it={name,lines:[line]};map.set(k,it);list.push(it);
+ });
+ if(o.sort==='name') list=[...list].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+ const first=s(o.first),step=s(o.step);
+ const okNum=/^\d{1,8}$/.test(first)&&/^\d{1,8}$/.test(step)&&+step>0;
+ if(!okNum) msgs.push('組織コードの「最初のコード」「増分」は数字で入力してください（増分は1以上）。');
+ const rows=list.map((it,i)=>{
+  const n=okNum?+first+i*+step:NaN;
+  const code=okNum&&n<=99999999?String(n).padStart(8,'0'):'';
+  const m={3:'chg'};const why=[];
+  if(okNum&&!code){m[3]='bad';why.push('組織コードが8桁を超えます')}
+  if(it.lines.length>1)m.dup=1;
+  return {line:it.lines.join('・'),dup:it.lines.length,row:[o.kbn,o.grp,o.cmp,code,it.name,o.ord,'','','','','','','','',o.start,o.end],m,why};
+ });
+ if(rows.some(x=>x.why.length)) msgs.push('組織コードが8桁（99999999）を超える組織があります。最初のコードか増分を小さくしてください。');
+ if(blank.length) msgs.push(`バイヤー部署名が空の行は出力しませんでした：${blank.join('・')}行目`);
+ const dupRows=rows.reduce((a,x)=>a+x.dup-1,0);
+ return {rows,msgs,stats:[[total,'元データ行数'],[rows.length,'出力組織数'],[dupRows,'重複のため統合した行']]};
 }
 
-async function openFile(f){
- if(!f) return;
- const lm=$('loadmsg');
- if(typeof XLSX==='undefined'){lm.className='status ng';lm.textContent='Excel読み込みライブラリを取得できませんでした。再読み込みしてください。';return}
- try{
-  const buf=await f.arrayBuffer();let wb;
-  if(/\.csv$/i.test(f.name)&&typeof Encoding!=='undefined'){const u=new Uint8Array(buf),e=Encoding.detect(u);wb=XLSX.read(Encoding.convert(u,{to:'UNICODE',from:e==='UTF8'||e==='ASCII'?'UTF8':'SJIS',type:'string'}).replace(/^﻿/,''),{type:'string',raw:true})}
-  else wb=XLSX.read(buf,{type:'array'});
-  // 見出しが見つかるシートを使う
-  let pick=null;
-  for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''});if(findHeader(a)){pick={n,a};break}}
-  if(!pick){src=null;lm.className='status ng';lm.textContent=`${f.name}：前システムの見出し（バイヤー担当者名・メールアドレス）が見つかりません。`;refresh();return}
-  src=pick.a;
-  lm.className='status ok';lm.textContent=`${f.name}（シート「${pick.n}」）を読み込みました。`;
-  refresh();
- }catch(e){src=null;lm.className='status ng';lm.textContent='読み込みに失敗しました：'+e.message;refresh()}
+/* ===== 共通の画面部品 ===== */
+const TOOLS={
+ user:{p:'u',out:U_OUT,num:[15],convert:convertUser,file:'ユーザーマスタ流し込み用CSV',
+  def:{kbn:'',start:'2026-12-01',end:'9999-12-31',tfa:'2'},widths:[10,16,10,22,18,22,10,16,30,10,12,10,12,12,10,10,16]},
+ org:{p:'o',out:O_OUT,num:[5],convert:convertOrg,file:'組織マスタ流し込み用CSV',extraCols:true,
+  def:{kbn:'',ord:'0',start:'2026-12-01',end:'9999-12-31',first:'00001000',step:'1000',sort:'src'},widths:[10,16,10,12,28,8,12,10,10,10,14,10,10,20,12,12]}
+};
+for(const key in TOOLS){
+ const T=TOOLS[key],P=T.p,id=n=>$(P+'_'+n);
+ T.src=null;T.res=null;T.csv='';
+ const st=store[key]||{};
+ for(const k in T.def) id(k).value=st[k]??T.def[k];
+ id('enc').value=st.enc||'sjis';
+ const opts=()=>{const o={...company()};for(const k in T.def)o[k]=id(k).value;return o};
+ const save=()=>{const o={enc:id('enc').value};for(const k in T.def)o[k]=id(k).value;store[key]=o;store.grp=$('grp').value;store.cmp=$('cmp').value;persist()};
+ T.refresh=()=>{
+  save();
+  const o=opts(),msgs=[];let res=null;
+  if(T.src){try{res=T.convert(T.src,o)}catch(e){msgs.push(e.message)}}
+  if(!o.grp) msgs.push('会社グループコードが未入力です。');
+  if(!o.cmp) msgs.push('会社コードが未入力です。');
+  if(res) msgs.push(...res.msgs);
+  const rows=res?res.rows:[];T.res=rows;
+  T.csv=[T.out,...rows.map(x=>x.row)].map(r=>r.map(v=>q(String(v))).join(',')).join('\r\n')+'\r\n';
+  id('stats').innerHTML=res?res.stats.map(([n,l])=>`<div><b>${n}</b><span>${l}</span></div>`).join('')+`<div><b class="${msgs.length?'warn':''}">${msgs.length}</b><span>要確認</span></div>`:'';
+  id('msgs').innerHTML=msgs.map(m=>`<li class="warn">${esc(m)}</li>`).join('');
+  const ex=T.extraCols;
+  id('prev').tHead.innerHTML='<tr><th>元の行</th>'+(ex?'<th>重複</th>':'')+T.out.map(h=>`<th>${h}</th>`).join('')+'</tr>';
+  id('prev').tBodies[0].innerHTML=rows.map(x=>`<tr><td>${esc(x.line)}</td>`+(ex?`<td${x.m.dup?' class="dup"':''}>${x.dup>1?x.dup+'行':''}</td>`:'')+x.row.map((v,i)=>`<td${x.m[i]?` class="${x.m[i]}"`:''}>${esc(v)}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${T.out.length+2}" class="lead">Excelをアップロードするとここに表示されます</td></tr>`;
+  id('raw').value=rows.length?T.csv:'';
+  id('dlx').disabled=id('dlc').disabled=!rows.length;
+ };
+ const lm=id('load');
+ const fail=t=>{T.src=null;lm.className='status ng';lm.textContent=t;T.refresh()};
+ async function open(f){
+  if(!f) return;
+  if(typeof XLSX==='undefined') return fail('Excel読み込みライブラリを取得できませんでした。再読み込みしてください。');
+  try{
+   const buf=await f.arrayBuffer();let wb;
+   if(/\.csv$/i.test(f.name)&&typeof Encoding!=='undefined'){const u=new Uint8Array(buf),e=Encoding.detect(u);wb=XLSX.read(Encoding.convert(u,{to:'UNICODE',from:e==='UTF8'||e==='ASCII'?'UTF8':'SJIS',type:'string'}).replace(/^﻿/,''),{type:'string',raw:true})}
+   else wb=XLSX.read(buf,{type:'array'});
+   let pick=null;
+   for(const n of wb.SheetNames){const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''});try{T.convert(a,opts());pick={n,a};break}catch(e){}}
+   if(!pick){try{T.convert([],opts())}catch(e){return fail(`${f.name}：${e.message}`)}}
+   T.src=pick.a;lm.className='status ok';lm.textContent=`${f.name}（シート「${pick.n}」）を読み込みました。`;T.refresh();
+  }catch(e){fail('読み込みに失敗しました：'+e.message)}
+ }
+ id('file').addEventListener('change',e=>open(e.target.files[0]));
+ const d=id('drop');
+ d.addEventListener('dragover',e=>{e.preventDefault();d.classList.add('on')});
+ d.addEventListener('dragleave',()=>d.classList.remove('on'));
+ d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('on');open(e.dataTransfer.files[0])});
+ for(const k in T.def) id(k).addEventListener(id(k).tagName==='SELECT'?'change':'input',T.refresh);
+ id('enc').addEventListener('change',save);
+ id('reset').addEventListener('click',()=>{for(const k in T.def)if(!['first','step','sort'].includes(k))id(k).value=T.def[k];T.refresh()});
+ const xlsx=()=>{
+  const ws=XLSX.utils.aoa_to_sheet([T.out,...T.res.map(x=>x.row)]);
+  // 文字列で保存（先頭0・日付の自動変換を防ぐ）。数値項目のみ数値
+  const rg=XLSX.utils.decode_range(ws['!ref']);
+  for(let R=1;R<=rg.e.r;R++)for(let C=0;C<=rg.e.c;C++){const a=XLSX.utils.encode_cell({r:R,c:C}),c=ws[a];if(!c)continue;
+   if(String(c.v)===''){delete ws[a];continue}
+   if(T.num.includes(C)&&/^\d+$/.test(String(c.v))){c.t='n';c.v=+c.v}else{c.t='s';c.v=String(c.v)}}
+  ws['!cols']=T.widths.map(w=>({wch:w}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
+  return new Uint8Array(XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+ };
+ const csv=()=>{
+  const enc=id('enc').value;
+  if(enc==='sjis'){if(typeof Encoding==='undefined')throw new Error('Shift_JIS変換ライブラリを取得できませんでした');return new Uint8Array(Encoding.convert(Encoding.stringToCode(T.csv),{to:'SJIS',from:'UNICODE'}))}
+  const u=new TextEncoder().encode(T.csv);if(enc==='utf8')return u;
+  const b=new Uint8Array(u.length+3);b.set([0xEF,0xBB,0xBF]);b.set(u,3);return b;
+ };
+ const msg=(t,ok)=>{id('dlmsg').className='status '+(ok?'ok':'ng');id('dlmsg').textContent=t};
+ const give=async(filename,make)=>{
+  try{
+   const data=make();
+   const dl=await downloads();
+   if(dl){await dl.save({filename,data});msg(`${filename} を保存しました。`,true);return}
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;document.body.appendChild(a);a.click();a.remove();
+   msg(`${filename} のダウンロードを開始しました。`,true);
+  }catch(e){msg(e&&e.code==='declined'?'保存がキャンセルされました。':'保存できませんでした：'+(e.message||e.code),false)}
+ };
+ id('dlx').addEventListener('click',()=>give(T.file+'.xlsx',xlsx));
+ id('dlc').addEventListener('click',()=>give(T.file+'.csv',csv));
 }
-
-function xlsxBytes(){
- const ws=XLSX.utils.aoa_to_sheet([OUT,...out.map(x=>x.row)]);
- // すべて文字列で保存（先頭0や日付の自動変換を防ぐ）。二段階認証設定のみ数値
- const range=XLSX.utils.decode_range(ws['!ref']);
- for(let R=1;R<=range.e.r;R++)for(let C=0;C<=range.e.c;C++){const a=XLSX.utils.encode_cell({r:R,c:C}),c=ws[a];if(!c)continue;
-  if(String(c.v)===''){delete ws[a];continue}
-  if(C===15&&/^\d+$/.test(String(c.v))){c.t='n';c.v=+c.v}else{c.t='s';c.v=String(c.v)}}
- ws['!cols']=[10,16,10,22,18,22,10,16,30,10,12,10,12,12,10,10,16].map(w=>({wch:w}));
- const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
- return new Uint8Array(XLSX.write(wb,{type:'array',bookType:'xlsx'}));
-}
-function csvBytes(){
- const enc=$('enc').value;
- if(enc==='sjis'){if(typeof Encoding==='undefined')throw new Error('Shift_JIS変換ライブラリを取得できませんでした');return new Uint8Array(Encoding.convert(Encoding.stringToCode(csvText),{to:'SJIS',from:'UNICODE'}))}
- const u=new TextEncoder().encode(csvText);if(enc==='utf8')return u;
- const b=new Uint8Array(u.length+3);b.set([0xEF,0xBB,0xBF]);b.set(u,3);return b;
-}
-const msg=(t,ok)=>{$('dlmsg').className='status '+(ok?'ok':'ng');$('dlmsg').textContent=t};
 let dlp=null;
-async function give(filename,make){
- try{
-  const data=make();
-  dlp=dlp||(window.claude?.use?window.claude.use('downloads'):Promise.resolve(null));
-  const dl=await dlp;
-  if(dl){await dl.save({filename,data});msg(`${filename} を保存しました。`,true);return}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;document.body.appendChild(a);a.click();a.remove();
-  msg(`${filename} のダウンロードを開始しました。`,true);
- }catch(e){msg(e&&e.code==='declined'?'保存がキャンセルされました。':'保存できませんでした：'+(e.message||e.code),false)}
-}
-const base=()=>'ユーザーマスタ流し込み用CSV';
+const downloads=()=>dlp=dlp||(window.claude?.use?window.claude.use('downloads'):Promise.resolve(null));
+const refreshAll=()=>{for(const k in TOOLS)TOOLS[k].refresh()};
+if(store.grp!=null)$('grp').value=store.grp;
+if(store.cmp!=null)$('cmp').value=store.cmp;
+['grp','cmp'].forEach(k=>$(k).addEventListener('input',refreshAll));
+refreshAll();
 
-restore();refresh();
-$('file').addEventListener('change',e=>openFile(e.target.files[0]));
-const d=$('drop');
-d.addEventListener('dragover',e=>{e.preventDefault();d.classList.add('on')});
-d.addEventListener('dragleave',()=>d.classList.remove('on'));
-d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('on');openFile(e.dataTransfer.files[0])});
-['grp','cmp',...Object.keys(DEF)].forEach(k=>$(k).addEventListener('input',refresh));
-$('enc').addEventListener('change',save);
-$('reset').addEventListener('click',()=>{for(const k in DEF)$(k).value=DEF[k];refresh()});
-$('dlx').addEventListener('click',()=>give(base()+'.xlsx',xlsxBytes));
-$('dlc').addEventListener('click',()=>give(base()+'.csv',csvBytes));
+// タブ切り替え（#user / #org）
+const show=()=>{const t=location.hash==='#org'?'org':'user';
+ for(const k in TOOLS){$('p_'+k).hidden=k!==t;$('t_'+k).toggleAttribute('aria-current',k===t);if(k===t)$('t_'+k).setAttribute('aria-current','page')}};
+addEventListener('hashchange',show);show();
 }
 </script>
 </body>
