@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>マスタ流し込み用CSV変換</title>
-<meta name="claude:search" content="旧システムからダウンロードしたバイヤー担当者のExcelをアップロードするだけで、ユーザーマスタと組織マスタの流し込み用Excel・CSVに変換するツール。会社グループコードと会社コードを入力し、組織は部署名の重複を除いて8桁の組織コードを採番する。プレビューとチェック結果を確認して出力する。白地に黒と赤の時刻表風デザイン。">
+<meta name="claude:search" content="旧システムからダウンロードしたバイヤー担当者のExcelをアップロードするだけで、ユーザーマスタと組織マスタの流し込み用Excel・CSVに変換するツール。会社グループコードと会社コードを入力し、組織は部署名の重複を除いて8桁の組織コードを採番し、各マスタの最後に管理者行を追加する。プレビューとチェック結果を確認して出力する。白地に黒と赤の時刻表風デザイン。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -57,6 +57,9 @@ ul.msgs{margin:0 0 12px;padding-left:20px;font-size:14px}
 td.bad{background:color-mix(in srgb,var(--red) 16%,transparent)}
 td.chg{font-weight:700}
 td.dup{color:var(--red);font-weight:700}
+.chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}.chk input{width:20px;height:20px;accent-color:var(--red)}
+tr.admr td{background:var(--soft)}tr.admr td:first-child{font-weight:700}
+.admt input{width:150px;min-height:36px;padding:4px 8px}.admt td{vertical-align:middle}
 .slots{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px;font-size:15px}.slots li{display:flex;flex-wrap:wrap;gap:4px 12px}.slots b{min-width:15em}.slots .ok{color:var(--ok)}.slots .ng{color:var(--red)}
 #a_link select{min-height:36px;padding:4px 8px;font-size:15px;max-width:320px}
 textarea{width:100%;height:160px;font:13px/1.4 ui-monospace,monospace;background:var(--soft);color:var(--ink);border:1px solid var(--line);padding:8px}
@@ -105,6 +108,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <p class="lead" style="font-size:14px">太字は元データから変換・補完した値、赤は要確認のセルです。</p>
 <div class="scroll"><table id="u_prev"><thead></thead><tbody></tbody></table></div>
 </div></section>
+<details open class="adm" id="u_adm"></details>
 <details><summary>変換ルール（固定値の変更）</summary>
 <div class="scroll"><table class="rules"><thead><tr><th>流し込み項目</th><th>作り方</th></tr></thead><tbody>
 <tr><td>登録区分</td><td>固定値 <input type="text" id="u_kbn" aria-label="登録区分"> （空欄のまま出力）</td></tr>
@@ -157,6 +161,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <p class="lead" style="font-size:14px">「重複」は同じ組織名が元データに何行あったか（1行にまとめて出力）、「元の行」はその組織が登場する行です。</p>
 <div class="scroll"><table id="o_prev"><thead></thead><tbody></tbody></table></div>
 </div></section>
+<details open class="adm" id="o_adm"></details>
 <details><summary>変換ルール（固定値の変更）</summary>
 <div class="scroll"><table class="rules"><thead><tr><th>流し込み項目</th><th>作り方</th></tr></thead><tbody>
 <tr><td>登録区分</td><td>固定値 <input type="text" id="o_kbn" aria-label="登録区分（組織）"> （空欄のまま出力）</td></tr>
@@ -201,6 +206,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 <p class="lead" style="font-size:14px">全136項目のうち、値が入る項目だけを表示しています。それ以外の項目は空欄で出力されます。</p>
 <div class="scroll"><table id="a_prev"><thead></thead><tbody></tbody></table></div>
 </div></section>
+<details open class="adm" id="a_adm"></details>
 <details><summary>変換ルール（固定値の変更）</summary>
 <div class="scroll"><table class="rules"><thead><tr><th>流し込み項目</th><th>作り方</th></tr></thead><tbody>
 <tr><td>会社グループコード</td><td>手順1で入力した値</td></tr>
@@ -322,12 +328,52 @@ function convertOrg(aoa,o){
  return {rows,msgs,stats:[[total,'元データ行数'],[rows.length,'出力組織数'],[dupRows,'重複のため統合した行']]};
 }
 
+/* ===== 管理者行（各マスタの一番下に追加） ===== */
+const ADMIN={
+ user:{fields:['ユーザコード','氏名','メールアドレス'],
+  rows:[{'ユーザコード':'dem_admin','氏名':'DEM管理者','メールアドレス':'dem_staff@pdpro.jp'},
+        {'ユーザコード':'dem_staff','氏名':'DEM担当者','メールアドレス':'dem_staff@pdpro.jp'}]},
+ org:{fields:['組織コード','組織名'],
+  rows:[{'組織コード':'99991000','組織名':'バイヤ管理者用'},{'組織コード':'99990000','組織名':'DEM管理者用'}]},
+ aff:{fields:['ユーザコード','組織コード','氏名','権限グループコード','月次明細ダウンロード一覧可否フラグ（バイヤのみ）','マスター参照','ユーザー所属マスター保守（一部項目のみ）','DLセンター利用権限'],
+  labels:{'月次明細ダウンロード一覧可否フラグ（バイヤのみ）':'月次明細DL','ユーザー所属マスター保守（一部項目のみ）':'所属マスター保守','DLセンター利用権限':'DLセンター'},
+  rows:[{'ユーザコード':'dem_admin','組織コード':'99999000','氏名':'DEM管理者','権限グループコード':'K990','月次明細ダウンロード一覧可否フラグ（バイヤのみ）':'1','マスター参照':'1','ユーザー所属マスター保守（一部項目のみ）':'1','DLセンター利用権限':'1'},
+        {'ユーザコード':'dem_staff','組織コード':'99999000','氏名':'DEM担当者','権限グループコード':'K001','月次明細ダウンロード一覧可否フラグ（バイヤのみ）':'1','マスター参照':'1','ユーザー所属マスター保守（一部項目のみ）':'1','DLセンター利用権限':'1'}]}
+};
+const admState=k=>{store.adm=store.adm||{};const d=ADMIN[k];const st=store.adm[k];
+ if(!st||!Array.isArray(st.rows)||st.rows.length!==d.rows.length) store.adm[k]={on:true,rows:d.rows.map(r=>({...r}))};
+ return store.adm[k]};
+const admOn=k=>admState(k).on;
+// base(set)で既定値を入れた行に、管理者行の値を上書きして返す
+function admRows(k,OUT,base){
+ const st=admState(k);if(!st.on) return [];
+ return st.rows.map(a=>{const row=OUT.map(()=>'');const set=(c,v)=>{const i=OUT.indexOf(c);if(i>=0)row[i]=v};base(set);for(const f of ADMIN[k].fields)set(f,s(a[f]));return {a,row}});
+}
+function admUI(k,p,onChange){
+ const box=$(p+'_adm'),d=ADMIN[k];
+ const draw=()=>{const st=admState(k);
+  box.innerHTML=`<summary>管理者行（一番下に追加）</summary>
+<label class="chk"><input type="checkbox" id="${p}_admon"${st.on?' checked':''}>出力の一番下に管理者行を追加する</label>
+<div class="scroll"><table class="admt"><thead><tr><th>行</th>${d.fields.map(f=>`<th title="${esc(f)}">${esc((d.labels||{})[f]||f)}</th>`).join('')}</tr></thead><tbody>${st.rows.map((r,i)=>`<tr><td>${i+1}</td>${d.fields.map((f,j)=>`<td><input type="text" data-r="${i}" data-f="${j}" value="${esc(r[f]??'')}" aria-label="管理者${i+1}の${esc(f)}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+<p class="lead" style="font-size:14px;margin-top:8px">会社グループコード・会社コード・利用開始日・利用終了日などは、通常の行と同じ値が入ります。</p>
+<div class="row"><button type="button" id="${p}_admreset">管理者行を初期値に戻す</button></div>`;
+  $(p+'_admon').addEventListener('change',e=>{admState(k).on=e.target.checked;persist();onChange()});
+  $(p+'_admreset').addEventListener('click',()=>{store.adm[k]={on:true,rows:d.rows.map(r=>({...r}))};persist();draw();onChange()});
+ };
+ box.addEventListener('input',e=>{const t=e.target;if(t.dataset.r==null)return;admState(k).rows[+t.dataset.r][d.fields[+t.dataset.f]]=t.value;persist();onChange()});
+ draw();
+}
+
 /* ===== 共通の画面部品 ===== */
 const TOOLS={
  user:{p:'u',out:U_OUT,num:[15],convert:convertUser,file:'ユーザーマスタ流し込み用CSV',
-  def:{kbn:'',start:'2026-12-01',end:'9999-12-31',tfa:'2'},widths:[10,16,10,22,18,22,10,16,30,10,12,10,12,12,10,10,16]},
+  def:{kbn:'',start:'2026-12-01',end:'9999-12-31',tfa:'2'},
+  admBase:o=>set=>{set('登録区分',o.kbn);set('会社グループコード',o.grp);set('会社コード',o.cmp);set('利用開始日',o.start);set('利用終了日',o.end);set('二段階認証設定',o.tfa)},
+  admKey:'ユーザコード',admCol:3,widths:[10,16,10,22,18,22,10,16,30,10,12,10,12,12,10,10,16]},
  org:{p:'o',out:O_OUT,num:[5],convert:convertOrg,file:'組織マスタ流し込み用CSV',extraCols:true,
-  def:{kbn:'',ord:'0',start:'2026-12-01',end:'9999-12-31',first:'00001000',step:'1000',sort:'src'},widths:[10,16,10,12,28,8,12,10,10,10,14,10,10,20,12,12]}
+  def:{kbn:'',ord:'0',start:'2026-12-01',end:'9999-12-31',first:'00001000',step:'1000',sort:'src'},
+  admBase:o=>set=>{set('登録区分',o.kbn);set('会社グループコード',o.grp);set('会社コード',o.cmp);set('表示順',o.ord);set('利用開始日',o.start);set('利用終了日',o.end)},
+  admKey:'組織コード',admCol:3,widths:[10,16,10,12,28,8,12,10,10,10,14,10,10,20,12,12]}
 };
 for(const key in TOOLS){
  const T=TOOLS[key],P=T.p,id=n=>$(P+'_'+n);
@@ -344,13 +390,20 @@ for(const key in TOOLS){
   if(!o.grp) msgs.push('会社グループコードが未入力です。');
   if(!o.cmp) msgs.push('会社コードが未入力です。');
   if(res) msgs.push(...res.msgs);
-  const rows=res?res.rows:[];T.res=rows;
+  const adm=res?admRows(key,T.out,T.admBase(o)).map(x=>({line:'管理者',dup:1,row:x.row,m:{},why:[],adm:1})):[];
+  if(res){const used=new Map(res.rows.map(x=>[x.row[T.admCol],x.line]));
+   adm.forEach(x=>{const c=x.row[T.admCol];
+    if(!c){x.m[T.admCol]='bad';msgs.push(`管理者行の${T.admKey}が空です。`)}
+    else if(used.has(c)){x.m[T.admCol]='bad';msgs.push(`管理者行の${T.admKey}「${c}」が、他の行（${used.get(c)==='管理者'?'管理者行':'元データ'+used.get(c)+'行目'}）と重複しています。`)}
+    used.set(c,'管理者')});
+   if(key==='org'){const names=new Set(res.rows.map(x=>orgKey(x.row[4])));adm.forEach(x=>{if(names.has(orgKey(x.row[4]))){x.m[4]='bad';msgs.push(`管理者行の組織名「${x.row[4]}」が元データの組織名と重複しています。`)}})}}
+  const rows=res?[...res.rows,...adm]:[];T.res=rows;
   T.csv=[T.out,...rows.map(x=>x.row)].map(r=>r.map(v=>q(String(v))).join(',')).join('\r\n')+'\r\n';
-  id('stats').innerHTML=res?res.stats.map(([n,l])=>`<div><b>${n}</b><span>${l}</span></div>`).join('')+`<div><b class="${msgs.length?'warn':''}">${msgs.length}</b><span>要確認</span></div>`:'';
+  id('stats').innerHTML=res?[...res.stats,[adm.length,'管理者行']].map(([n,l])=>`<div><b>${n}</b><span>${l}</span></div>`).join('')+`<div><b class="${msgs.length?'warn':''}">${msgs.length}</b><span>要確認</span></div>`:'';
   id('msgs').innerHTML=msgs.map(m=>`<li class="warn">${esc(m)}</li>`).join('');
   const ex=T.extraCols;
   id('prev').tHead.innerHTML='<tr><th>元の行</th>'+(ex?'<th>重複</th>':'')+T.out.map(h=>`<th>${h}</th>`).join('')+'</tr>';
-  id('prev').tBodies[0].innerHTML=rows.map(x=>`<tr><td>${esc(x.line)}</td>`+(ex?`<td${x.m.dup?' class="dup"':''}>${x.dup>1?x.dup+'行':''}</td>`:'')+x.row.map((v,i)=>`<td${x.m[i]?` class="${x.m[i]}"`:''}>${esc(v)}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${T.out.length+2}" class="lead">Excelをアップロードするとここに表示されます</td></tr>`;
+  id('prev').tBodies[0].innerHTML=rows.map(x=>`<tr${x.adm?' class="admr"':''}><td>${esc(x.line)}</td>`+(ex?`<td${x.m.dup?' class="dup"':''}>${x.dup>1?x.dup+'行':''}</td>`:'')+x.row.map((v,i)=>`<td${x.m[i]?` class="${x.m[i]}"`:''}>${esc(v)}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${T.out.length+2}" class="lead">Excelをアップロードするとここに表示されます</td></tr>`;
   id('raw').value=rows.length?T.csv:'';
   id('dlx').disabled=id('dlc').disabled=!rows.length;
  };
@@ -376,6 +429,7 @@ for(const key in TOOLS){
  d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('on');open(e.dataTransfer.files[0])});
  for(const k in T.def) id(k).addEventListener(id(k).tagName==='SELECT'?'change':'input',T.refresh);
  id('enc').addEventListener('change',save);
+ admUI(key,P,()=>T.refresh());
  id('reset').addEventListener('click',()=>{for(const k in T.def)if(!['first','step','sort'].includes(k))id(k).value=T.def[k];T.refresh()});
  const xlsx=()=>{
   const ws=XLSX.utils.aoa_to_sheet([T.out,...T.res.map(x=>x.row)]);
@@ -476,7 +530,9 @@ function aRefresh(){
  const csvGrp=[...new Set(users.map(u=>u.grp).filter(Boolean))];
  if(grp&&csvGrp.length&&csvGrp.some(g=>g!==grp)) msgs.push(`入力した会社グループコード「${grp}」と、ユーザーマスタCSVの値（${csvGrp.join('・')}）が異なります。`);
  const seen=new Set(),vals={};Object.keys(A_DEF).forEach((k,i)=>vals[k]=$(aDefIds[i]).value.trim());
- AF.rows=users.map(u=>{
+ const admCodes=new Set(admOn('aff')?admState('aff').rows.map(r=>s(r['ユーザコード'])).filter(Boolean):[]);
+ const skipped=users.filter(u=>admCodes.has(u.code));
+ AF.rows=users.filter(u=>!admCodes.has(u.code)).map(u=>{
   const dept=deptByMail.get(mailKey(u.mail))||deptByCode.get(u.code.toLowerCase())||'';
   const auto=dept?orgByName.get(orgKey(dept))||'':'';
   const man=AF.manual[u.code]&&orgByCode.has(AF.manual[u.code])?AF.manual[u.code]:'';
@@ -490,19 +546,29 @@ function aRefresh(){
   for(const k in vals)set(k,vals[k]);
   return {u,dept,auto,man,org,state,bad,row};
  });
+ const notes=[];
+ if(skipped.length) notes.push(`ユーザーマスタCSVの ${skipped.map(u=>u.code).join('・')} は管理者行として出力するため、紐付けの対象から外しました。`);
+ AF.adm=admRows('aff',A_OUT,set=>{set('会社グループコード',grp);for(const k in vals)set(k,vals[k]);set('利用開始日',$('a_start').value.trim());set('利用終了日',$('a_end').value.trim())});
+ const userCodes=new Set(AF.rows.map(x=>x.u.code)),orgCodes=new Set(orgs.map(o=>o.code)),admSeen=new Set();
+ AF.adm.forEach(x=>{const c=s(x.a['ユーザコード']),oc=s(x.a['組織コード']);
+  if(!c) msgs.push('管理者行のユーザコードが空です。');
+  else if(userCodes.has(c)||admSeen.has(c)) msgs.push(`管理者行のユーザコード「${c}」が他の行と重複しています。`);admSeen.add(c);
+  if(!oc) msgs.push(`管理者行（${c}）の組織コードが空です。`);
+  else if(AF.files.org&&!orgCodes.has(oc)) notes.push(`管理者行（${c}）の組織コード「${oc}」は、読み込んだ組織マスタCSVにありません。システムに既にある組織なら問題ありません。`)});
  const noOrg=AF.rows.filter(x=>!x.org);
  if(noOrg.length) msgs.push(`組織コードが未設定のユーザーが ${noOrg.length} 人います（${noOrg.slice(0,10).map(x=>x.u.code).join('・')}${noOrg.length>10?' ほか':''}）。手順3で選んでください。`);
  const nAuto=AF.rows.filter(x=>x.org&&!x.man).length,nMan=AF.rows.filter(x=>x.man).length;
- $('a_stats').innerHTML=AF.files.user?`<div><b>${AF.rows.length}</b><span>ユーザー数</span></div><div><b>${nAuto}</b><span>自動で紐付け</span></div><div><b>${nMan}</b><span>手動で設定</span></div><div><b class="${noOrg.length?'warn':''}">${noOrg.length}</b><span>未設定</span></div>`:'';
+ $('a_stats').innerHTML=AF.files.user?`<div><b>${AF.rows.length}</b><span>ユーザー数</span></div><div><b>${nAuto}</b><span>自動で紐付け</span></div><div><b>${nMan}</b><span>手動で設定</span></div><div><b class="${noOrg.length?'warn':''}">${noOrg.length}</b><span>未設定</span></div><div><b>${AF.adm.length}</b><span>管理者行</span></div>`:'';
  const opt=sel=>'<option value="">（未設定）</option>'+orgs.map(o=>`<option value="${esc(o.code)}"${o.code===sel?' selected':''}>${esc(o.code)}　${esc(o.name)}</option>`).join('');
  $('a_link').tBodies[0].innerHTML=AF.rows.map(x=>`<tr><td>${esc(x.u.code)}</td><td>${esc(x.u.name)}</td><td>${esc(x.dept)}</td><td${x.org?'':' class="bad"'}><select data-u="${esc(x.u.code)}" aria-label="${esc(x.u.code)}の組織">${opt(x.org)}</select></td><td${x.org?(x.man?' class="chg"':''):' class="warn"'}>${esc(x.state)}</td></tr>`).join('')||'<tr><td colspan="5" class="lead">ファイルを読み込むとここに表示されます</td></tr>';
  $('a_bulk').innerHTML=opt('');
- $('a_msgs').innerHTML=msgs.map(m=>`<li class="warn">${esc(m)}</li>`).join('');
- const rows=AF.rows.map(x=>x.row);
+ $('a_msgs').innerHTML=msgs.map(m=>`<li class="warn">${esc(m)}</li>`).join('')+notes.map(m=>`<li class="lead">${esc(m)}</li>`).join('');
+ const out=AF.files.user?[...AF.rows,...AF.adm.map(x=>({row:x.row,org:s(x.a['組織コード']),adm:1}))]:[];AF.out=out;
+ const rows=out.map(x=>x.row);
  AF.csv=[A_OUT,...rows].map(r=>r.map(v=>q(String(v))).join(',')).join('\r\n')+'\r\n';
  const used=A_OUT.map((h,i)=>i).filter(i=>rows.some(r=>r[i]!==''));
  $('a_prev').tHead.innerHTML='<tr>'+used.map(i=>`<th>${esc(A_OUT[i])}</th>`).join('')+'</tr>';
- $('a_prev').tBodies[0].innerHTML=AF.rows.map(x=>'<tr>'+used.map(i=>`<td${i===3&&!x.org?' class="bad"':''}>${esc(x.row[i])}</td>`).join('')+'</tr>').join('')||'<tr><td class="lead">ファイルを読み込むとここに表示されます</td></tr>';
+ $('a_prev').tBodies[0].innerHTML=out.map(x=>`<tr${x.adm?' class="admr"':''}>`+used.map(i=>`<td${i===3&&!x.org?' class="bad"':''}>${esc(x.row[i])}</td>`).join('')+'</tr>').join('')||'<tr><td class="lead">ファイルを読み込むとここに表示されます</td></tr>';
  $('a_raw').value=rows.length?AF.csv:'';
  $('a_dlx').disabled=$('a_dlc').disabled=!rows.length;
 }
@@ -518,9 +584,10 @@ $('a_file').addEventListener('change',e=>aOpen([...e.target.files]));
 [...aDefIds,'a_start','a_end'].forEach(k=>$(k).addEventListener('input',aRefresh));
 $('a_enc').addEventListener('change',aSave);
 $('a_reset').addEventListener('click',()=>{Object.keys(A_DEF).forEach((k,i)=>$(aDefIds[i]).value=A_DEF[k]);$('a_start').value=A_DATES.start;$('a_end').value=A_DATES.end;aRefresh()});
+admUI('aff','a',aRefresh);
 {const msg=(t,ok)=>{$('a_dlmsg').className='status '+(ok?'ok':'ng');$('a_dlmsg').textContent=t};
  const xlsx=()=>{
-  const ws=XLSX.utils.aoa_to_sheet([A_OUT,...AF.rows.map(x=>x.row)]);
+  const ws=XLSX.utils.aoa_to_sheet([A_OUT,...AF.out.map(x=>x.row)]);
   const rg=XLSX.utils.decode_range(ws['!ref']);
   for(let R=1;R<=rg.e.r;R++)for(let C=0;C<=rg.e.c;C++){const a=XLSX.utils.encode_cell({r:R,c:C}),c=ws[a];if(!c)continue;
    const v=String(c.v);if(v===''){delete ws[a];continue}
@@ -533,7 +600,7 @@ $('a_reset').addEventListener('click',()=>{Object.keys(A_DEF).forEach((k,i)=>$(a
   if(enc==='sjis'){if(typeof Encoding==='undefined')throw new Error('Shift_JIS変換ライブラリを取得できませんでした');return new Uint8Array(Encoding.convert(Encoding.stringToCode(AF.csv),{to:'SJIS',from:'UNICODE'}))}
   const u=new TextEncoder().encode(AF.csv);if(enc==='utf8')return u;const b=new Uint8Array(u.length+3);b.set([0xEF,0xBB,0xBF]);b.set(u,3);return b};
  const give=async(filename,make)=>{
-  const n=AF.rows.filter(x=>!x.org).length;
+  const n=AF.out.filter(x=>!x.org).length;
   try{const data=make();const dl=await downloads();
    if(dl){await dl.save({filename,data})}else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;document.body.appendChild(a);a.click();a.remove()}
    msg(`${filename} を出力しました。`+(n?`（組織コード未設定のユーザーが ${n} 人含まれています）`:''),!n);
